@@ -364,6 +364,17 @@ function gradientPass(vec, opaque, rank, cov, rank2, data, W, H, palLen, setting
     const res2 = (i) => { const t = ((i % W) - fit2.mx) * fit2.d[0] + (((i / W) | 0) - fit2.my) * fit2.d[1]; let m = 0; for (let c = 0; c < 3; c++) m = Math.max(m, Math.abs(data[i * 4 + c] - (fit2.mean[c] + fit2.s[c] * t))); return m; };
     inl = inl.filter((i) => res2(i) <= gTol);
     if (inl.length < gMin) return false;
+    // Require the fit to explain nearly the WHOLE connected candidate region. A region
+    // that is only locally smooth in patches (fine fabric weave, JPEG quantisation
+    // noise) will fail this on purpose: the previous version of this pass recursively
+    // chopped such regions into independently-fit rectangular boxes, and because
+    // non-sibling "cousin" boxes from different branches of that split were never
+    // compared against each other, adjacent boxes routinely disagreed in colour —
+    // visible as a hard-edged quilt of mismatched blocks over what should read as one
+    // continuous textured surface (the reported bug). Leaving an imperfect-fit region
+    // unaccepted lets its pixels fall back to per-pixel palette vectorising / the raster
+    // underlay instead, which already reproduces the texture faithfully.
+    if (inl.length < 0.97 * list.length) return false;
     let tmin = Infinity, tmax = -Infinity;
     for (const i of inl) { const t = ((i % W) - fit2.mx) * fit2.d[0] + (((i / W) | 0) - fit2.my) * fit2.d[1]; if (t < tmin) tmin = t; if (t > tmax) tmax = t; }
     const col = (t) => fit2.mean.map((m, c) => Math.max(0, Math.min(255, Math.round(m + fit2.s[c] * t))));
@@ -375,16 +386,9 @@ function gradientPass(vec, opaque, rank, cov, rank2, data, W, H, palLen, setting
     for (const i of inl) { vec[i] = 1; rank[i] = rk; cov[i] = 1; rank2[i] = -1; }
     return true;
   };
-  const split = (list, depth) => {
-    if (accept(list)) return;
-    if (depth >= 6 || list.length < gMin * 2) return;
-    let x0 = W, x1 = 0, y0 = H, y1 = 0;
-    for (const i of list) { const x = i % W, y = (i / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
-    const useX = x1 - x0 >= y1 - y0, key = (i) => (useX ? i % W : (i / W) | 0);
-    let m = 0; for (const i of list) m += key(i); m /= list.length;
-    const a = [], b = []; for (const i of list) (key(i) <= m ? a : b).push(i);
-    if (a.length && b.length) { split(a, depth + 1); split(b, depth + 1); }
-  };
+  // A connected smooth-candidate region either reads as one coherent gradient/flat
+  // fill, or it isn't vectorised as a gradient at all — no recursive box-splitting.
+  const split = (list) => { accept(list); };
   for (let s0 = 0; s0 < N; s0++) {
     if (!cand[s0] || seen[s0]) continue;
     let sp = 0; const comp = [s0]; stack[sp++] = s0; seen[s0] = 1;
@@ -392,7 +396,7 @@ function gradientPass(vec, opaque, rank, cov, rank2, data, W, H, palLen, setting
       const q = stack[--sp], x = q % W;
       for (const m of [x > 0 ? q - 1 : -1, x < W - 1 ? q + 1 : -1, q >= W ? q - W : -1, q < N - W ? q + W : -1]) if (m >= 0 && cand[m] && !seen[m]) { seen[m] = 1; stack[sp++] = m; comp.push(m); }
     }
-    if (comp.length >= gMin) split(comp, 0);
+    if (comp.length >= gMin) split(comp);
   }
 }
 
