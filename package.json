@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node tests/run-tests.mjs && node tests/worker-photo-smoke.mjs && node tests/ui-mode-regression.mjs && node tests/pure-vector-gap-regression.mjs && node tests/runtime-import-audit.mjs",
+    "test": "npm run build && node tests/run-tests.mjs && node tests/worker-photo-smoke.mjs && node tests/ui-mode-regression.mjs && node tests/terminal-thinking-regression.mjs && node tests/pure-vector-gap-regression.mjs && node tests/runtime-import-audit.mjs",
     "test:e2e": "python3 tests/e2e/gpu-smoke.py",
     "test:photo": "python3 tests/e2e/pure-vector-regression.py",
     "serve": "node serve.mjs",

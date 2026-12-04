@@ -21,6 +21,7 @@ export interface SafeTraceSettings {
   tileSize: TileMode;
   gpuBackend: GpuPreference;
   edgeProtection: boolean;
+  thinking: boolean;
 }
 
 export interface SafeWorkerPayload {
@@ -81,7 +82,8 @@ export function sanitizeTraceSettings(value: unknown): SafeTraceSettings {
     gradients: booleanValue(value.gradients, true, 'gradients'),
     tileSize: enumValue(value.tileSize, enumValues.tileSize, 'auto', 'tileSize'),
     gpuBackend: enumValue(value.gpuBackend, enumValues.gpuBackend, 'auto', 'gpuBackend'),
-    edgeProtection: booleanValue(value.edgeProtection, true, 'edgeProtection')
+    edgeProtection: booleanValue(value.edgeProtection, true, 'edgeProtection'),
+    thinking: booleanValue(value.thinking, true, 'thinking')
   };
 }
 

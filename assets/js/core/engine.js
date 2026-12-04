@@ -6,7 +6,7 @@
 
 const BITS = 6, SHIFT = 8 - BITS, NB = 1 << (BITS * 3);
 
-function buildPalette(data, N, opaque, maxColors, targetPsnr, report) {
+function buildPalette(data, N, opaque, maxColors, targetPsnr, report, iterations = 4) {
   const cnt = new Float64Array(NB), sr = new Float64Array(NB), sg = new Float64Array(NB), sb = new Float64Array(NB), sq = new Float64Array(NB);
   const binOf = new Int32Array(N).fill(-1);
   let total = 0;
@@ -45,7 +45,8 @@ function buildPalette(data, N, opaque, maxColors, targetPsnr, report) {
   // k-means refinement over histogram bins
   let cent = boxes.map((b) => b.mean.slice());
   const lab = new Int32Array(NB);
-  for (let it = 0; it < 4; it++) {
+  const refinementPasses = Math.max(1, Math.min(12, Math.round(iterations)));
+  for (let it = 0; it < refinementPasses; it++) {
     const acc = cent.map(() => [0, 0, 0, 0]);
     for (const k of ids) {
       let bj = 0, bd = Infinity;
@@ -56,7 +57,7 @@ function buildPalette(data, N, opaque, maxColors, targetPsnr, report) {
       lab[k] = bj; const a = acc[bj]; a[0] += sr[k]; a[1] += sg[k]; a[2] += sb[k]; a[3] += cnt[k];
     }
     cent = cent.map((c, j) => (acc[j][3] ? [acc[j][0] / acc[j][3], acc[j][1] / acc[j][3], acc[j][2] / acc[j][3]] : c));
-    report?.(`Refining ${cent.length}-colour palette (${it + 1}/4)…`);
+    report?.(`Refining ${cent.length}-colour palette (${it + 1}/${refinementPasses})…`);
   }
   const pal = cent.map((c) => c.map((v) => Math.round(v)));
   return { pal, labelOf: (i) => lab[binOf[i]], labelLut: lab };
@@ -420,9 +421,11 @@ export function prepareHybridPalette(img, settings, report = () => {}) {
   for (let i = 0; i < N; i++) if (data[i * 4 + 3] > 0) { opaque[i] = 1; opCount++; }
   if (!opCount) throw new Error('The image is fully transparent.');
   const maxColors = Math.max(2, Math.min(512, settings.colors || 256));
-  const targetPsnr = Math.max(25, Math.min(60, settings.targetPsnr || 44));
-  report(8, 'Growing the palette until the fidelity target is met…');
-  const palette = buildPalette(data, N, opaque, maxColors, targetPsnr, (m) => report(14, m));
+  const thinking = settings.thinking !== false;
+  const targetPsnr = Math.max(25, Math.min(60, settings.targetPsnr || (thinking ? 48 : 44)));
+  const refinementPasses = thinking ? 6 : 4;
+  report(8, `Searching for a ${targetPsnr} dB colour match with ${refinementPasses} palette-refinement passes…`);
+  const palette = buildPalette(data, N, opaque, maxColors, targetPsnr, (m) => report(14, m), refinementPasses);
   return { ...palette, opaque, opCount, width, height };
 }
 
@@ -467,6 +470,7 @@ export function traceHybridPure(img, settings, report = () => {}, prepared = nul
     const reserveForGradient = !!pureGradientMask?.[i];
     ok[i] = withinTolerance && !protectEdge && !reserveForGradient ? 1 : 0;
   }
+  report(17, 'Grouping neighbouring pixels into connected colour regions…');
   const vec = new Uint8Array(N), seen = new Uint8Array(N), stack = new Int32Array(N);
   for (let s0 = 0; s0 < N; s0++) {
     if (!ok[s0] || seen[s0]) continue;
@@ -479,6 +483,7 @@ export function traceHybridPure(img, settings, report = () => {}, prepared = nul
     if (n >= minArea) for (const m of comp) vec[m] = 1;
   }
   // Crisp edges: anti-aliased pixels that blend two neighbouring vector colours join the nearer one with sub-pixel coverage.
+  report(18, 'Matching anti-aliased boundary pixels to neighbouring vector colours…');
   const cov = new Float32Array(N).fill(1), rank2 = new Int16Array(N).fill(-1), cov2 = new Float32Array(N);
   if (!pureVector) {
     const add = [];
@@ -513,6 +518,7 @@ export function traceHybridPure(img, settings, report = () => {}, prepared = nul
   }
   let vecCount = 0;
   for (let i = 0; i < N; i++) { if (vec[i]) vecCount++; else rank[i] = -1; }
+  report(19, 'Building vector and raster coverage masks; applying seam protection…');
   const ov = Math.max(0, settings.edgeOverlap ?? 2);
   let rmask = new Uint8Array(N); let rasterPixels = 0;
   for (let i = 0; i < N; i++) if (opaque[i] && !vec[i]) rmask[i] = 1;
@@ -541,9 +547,11 @@ export function traceHybridPure(img, settings, report = () => {}, prepared = nul
   const area = new Int32Array(total); for (let i = 0; i < N; i++) if (rank[i] >= 0) area[rank[i]]++;
   const dOf = new Array(total).fill('');
   for (let ty = 0; ty < tilesY; ty++) for (let tx = 0; tx < tilesX; tx++) {
+    const tileIndex = ty * tilesX + tx;
+    const tileCount = tilesX * tilesY;
     const cx0 = T ? tx * T : 0, cy0 = T ? ty * T : 0, cx1 = T ? Math.min(W, cx0 + T) : W, cy1 = T ? Math.min(H, cy0 + T) : H;
     const win = T ? [Math.max(0, cx0 - PAD), Math.max(0, cy0 - PAD), Math.min(W - 1, cx1 - 1 + PAD), Math.min(H - 1, cy1 - 1 + PAD)] : [0, 0, W - 1, H - 1];
-    report(20 + 74 * (ty * tilesX + tx) / (tilesX * tilesY), tilesX * tilesY > 1 ? `Tracing tile ${ty * tilesX + tx + 1} of ${tilesX * tilesY}…` : 'Tracing contours…');
+    report(20 + 70 * tileIndex / tileCount, tileCount > 1 ? `Preparing contour tile ${tileIndex + 1} of ${tileCount}…` : `Preparing contour tracing for ${pal.length} palette layers…`);
     const boxes = new Map();
     for (let y = win[1]; y <= win[3]; y++) for (let x = win[0]; x <= win[2]; x++) {
       const i = y * W + x;
@@ -553,7 +561,10 @@ export function traceHybridPure(img, settings, report = () => {}, prepared = nul
         if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y;
       }
     }
+    let layerIndex = 0;
+    const layerReportInterval = Math.max(1, Math.ceil(boxes.size / 10));
     for (const [k, box] of boxes) {
+      layerIndex++;
       if (k >= total) continue;
       for (const lp of contourLayer(k, rank, rank2, cov, cov2, W, box, win, state)) {
         if (speck > 0) {
@@ -563,8 +574,13 @@ export function traceHybridPure(img, settings, report = () => {}, prepared = nul
         }
         dOf[k] += bezier ? loopToPathBezier(lp, btol, !pureVector) : (pureVector ? loopToPathLinear(lp) : loopToPathQuad(simplifyClosed(lp, eps)));
       }
+      if (layerIndex % layerReportInterval === 0 || layerIndex === boxes.size) {
+        const tileFraction = layerIndex / Math.max(1, boxes.size);
+        report(20 + 70 * (tileIndex + tileFraction) / tileCount, `Tracing contour layers ${layerIndex.toLocaleString()}/${boxes.size.toLocaleString()} in tile ${tileIndex + 1}/${tileCount}…`);
+      }
     }
   }
+  report(90, 'Serialising the traced contours into editable SVG path layers…');
   const layers = []; for (let k = 0; k < total; k++) if (dOf[k]) layers.push(k);
   layers.sort((p, q) => area[q] - area[p]); // large regions first, small ones on top
   const hexOf = (c) => c.map((v) => v.toString(16).padStart(2, '0')).join('');

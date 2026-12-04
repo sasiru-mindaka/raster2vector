@@ -20,6 +20,7 @@ export interface SafeTraceSettings {
     tileSize: TileMode;
     gpuBackend: GpuPreference;
     edgeProtection: boolean;
+    thinking: boolean;
 }
 export interface SafeWorkerPayload {
     requestId: number;

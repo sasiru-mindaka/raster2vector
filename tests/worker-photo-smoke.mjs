@@ -55,7 +55,8 @@ await messageHandler({ data: {
     gradients: true,
     tileSize: '0',
     gpuBackend: 'cpu',
-    edgeProtection: false
+    edgeProtection: false,
+    thinking: true
   }
 } });
 
@@ -67,8 +68,15 @@ assert.equal(result.mode, 'pure-vector');
 assert.equal(result.vectorPercent, 100);
 assert.equal(result.rasterPercent, 0);
 assert.equal(result.rasterFallbackEmbedded, false);
+assert.equal(result.thinking, true, 'Thinking mode should reach the worker result');
+assert.equal(result.paletteRefinementPasses, 6, 'Thinking mode should enable six palette passes');
+assert.equal(result.targetPsnr, 48, 'Thinking mode should use the higher fidelity target');
 assert.doesNotMatch(result.svg, /<image\b|data:image\//i);
 assert.ok(result.pathCount > 0);
+const stageMessages = messages.filter((message) => message.type === 'stage').map((message) => message.message);
+assert.ok(stageMessages.some((message) => /Searching for a 48 dB colour match/.test(message)), 'Worker should forward the palette preparation message, not the numeric progress value.');
+assert.ok(stageMessages.some((message) => /Refining .*palette \(1\/6\)/.test(message)), 'Worker should report the first Thinking-mode refinement pass.');
+assert.ok(stageMessages.some((message) => /Tracing contour layers/.test(message)), 'Worker should report contour-layer progress.');
 console.log(`PASS worker pure-photo mode: ${result.pathCount} paths, ${result.colorCount} colours, ${(result.svgBytes / 1024).toFixed(1)} KB, no raster embeds.`);
 
 const partialAlpha = new Uint8ClampedArray([40, 90, 150, 128]);
@@ -92,7 +100,8 @@ await messageHandler({ data: {
     gradients: true,
     tileSize: '0',
     gpuBackend: 'cpu',
-    edgeProtection: false
+    edgeProtection: false,
+    thinking: true
   }
 } });
 const partialResult = messages.find((message) => message.type === 'result' && message.requestId === 8);
@@ -117,3 +126,29 @@ assert.ok(exactResult, 'worker should return a Pixel-Exact result');
 assert.equal(exactResult.ok, true, exactResult.error || 'Pixel-Exact should preserve alpha');
 assert.match(exactResult.result.svg, /fill-opacity=/, 'Pixel-Exact SVG should encode alpha using fill-opacity');
 console.log('PASS worker Pixel-Exact mode emits alpha-preserving SVG paths.');
+
+const fallbackPixels = new Uint8ClampedArray(16 * 12 * 4);
+for (let offset = 0; offset < fallbackPixels.length; offset += 4) {
+  fallbackPixels.set([54, 118, 184, 255], offset);
+}
+await messageHandler({ data: {
+  requestId: 10,
+  buffer: fallbackPixels.buffer,
+  width: 16,
+  height: 12,
+  settings: {
+    mode: 'photo', profile: 'photo', colors: 32, smoothness: 0.5, speckle: 0,
+    detailProtection: 90, minVectorArea: 1, edgeOverlap: 0, maxDimension: 6000,
+    underlay: 'masked', curve: 'bezier', gradients: true, tileSize: '0',
+    gpuBackend: 'auto', edgeProtection: false, thinking: true
+  }
+} });
+const fallbackResult = messages.find((message) => message.type === 'result' && message.requestId === 10);
+assert.ok(fallbackResult, 'worker should return a result after automatic GPU fallback');
+assert.equal(fallbackResult.ok, true, fallbackResult.error || 'automatic GPU fallback should preserve conversion');
+assert.equal(fallbackResult.result.gpuBackend, 'cpu');
+assert.match(fallbackResult.result.gpuFallbackReason, /WebGPU/i);
+assert.match(fallbackResult.result.gpuFallbackReason, /WebGL2/i);
+const fallbackStages = messages.filter((message) => message.requestId === 10 && message.type === 'stage');
+assert.ok(fallbackStages.some((message) => /GPU fallback selected CPU/.test(message.message)), 'worker should publish the actual CPU fallback reason to terminal consumers');
+console.log('PASS worker automatic GPU fallback: WebGPU → WebGL2 → CPU completed the conversion and reported both unavailable GPU paths.');

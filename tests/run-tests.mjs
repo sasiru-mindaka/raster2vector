@@ -160,6 +160,8 @@ test('TypeScript settings validation clamps numeric settings and rejects invalid
   assert.equal(settings.colors, 512);
   assert.equal(settings.smoothness, 0);
   assert.equal(settings.gpuBackend, 'auto');
+  assert.equal(settings.thinking, true, 'Thinking mode should default to enabled');
+  assert.equal(sanitizeTraceSettings({ thinking: false }).thinking, false, 'Thinking mode can be disabled explicitly');
   assert.throws(() => sanitizeTraceSettings({ gpuBackend: 'remote-gpu' }), /gpuBackend/i);
 });
 
@@ -167,6 +169,7 @@ test('worker settings accept the pure-vector photo output mode', () => {
   const settings = sanitizeTraceSettings({ mode: 'photo', colors: 512, gpuBackend: 'cpu' });
   assert.equal(settings.mode, 'photo');
   assert.equal(settings.colors, 512);
+  assert.equal(settings.thinking, true);
 });
 
 test('worker payload validation rejects oversized and mismatched pixel buffers', () => {
@@ -196,6 +199,10 @@ test('unavailable explicit GPU APIs degrade to the CPU path without losing the r
   assert.match(webgpu.fallbackReason, /WebGPU/i);
   assert.equal(webgl2.backend, 'cpu');
   assert.match(webgl2.fallbackReason, /WebGL2/i);
+  const automatic = await classifyPaletteOnGpu(image, lut, 1, 'auto');
+  assert.equal(automatic.backend, 'cpu', 'Auto must reach CPU when WebGPU and WebGL2 are unavailable in Node');
+  assert.match(automatic.fallbackReason, /WebGPU/i);
+  assert.match(automatic.fallbackReason, /WebGL2/i);
 });
 
 test('GPU classifier rejects corrupted lookup entries before allocating GPU resources', async () => {

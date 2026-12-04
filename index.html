@@ -80,6 +80,22 @@
           </div>
           <p class="field-hint" id="modeHint">Bitmap-free SVG: visible artwork is rebuilt from editable paths and gradients, so it stays sharp when enlarged. Fine photographic texture is approximated.</p>
 
+          <section class="thinking-panel" aria-labelledby="thinkingTitle">
+            <div class="thinking-topline">
+              <div>
+                <span class="thinking-eyebrow">DEEP QUALITY ENGINE</span>
+                <h3 id="thinkingTitle">Thinking mode</h3>
+              </div>
+              <label class="switch-control" for="thinkingMode" aria-label="Enable Thinking mode">
+                <input id="thinkingMode" type="checkbox" checked>
+                <span class="switch-track" aria-hidden="true"><span></span></span>
+              </label>
+            </div>
+            <p>ON by default. Runs two extra palette-refinement passes and targets higher colour fidelity. It can take longer, especially with large images.</p>
+            <div class="thinking-foot"><span class="thinking-state" id="thinkingState">● DEEP TRACE ON</span><span id="hardwareSummary">Checking device…</span></div>
+            <p class="field-hint">The browser schedules CPU work and controls memory. Raster2Vector never fills all RAM or forces every CPU core to 100%; GPU use is automatic when supported.</p>
+          </section>
+
           <div class="divider"></div>
           <div class="section-head"><span>Shape & colour</span><span class="section-index">02</span></div>
 
@@ -107,19 +123,19 @@
           </div>
 
           <div class="field-group" data-hybrid-control>
-            <div class="field-label"><label for="colorCount">Colour detail</label><output id="colorCountValue">48 colours</output></div>
+            <div class="field-label"><label for="colorCount">Colour detail</label><output id="colorCountValue">512 colours</output></div>
             <input id="colorCount" type="range" min="8" max="512" step="8" value="512">
             <div class="range-ends"><span>Fewer / lighter</span><span>More / richer</span></div>
           </div>
 
           <div class="field-group" data-hybrid-control>
-            <div class="field-label"><label for="curveSmoothness">Curve smoothing</label><output id="curveSmoothnessValue">1.2 px</output></div>
+            <div class="field-label"><label for="curveSmoothness">Curve smoothing</label><output id="curveSmoothnessValue">1.0 px</output></div>
             <input id="curveSmoothness" type="range" min="0" max="3" step="0.1" value="1">
             <div class="range-ends"><span>Keep detail</span><span>Smoother edges</span></div>
           </div>
 
           <div class="field-group" data-hybrid-control data-photo-inapplicable>
-            <div class="field-label"><label for="speckleSize">Speckle cleanup</label><output id="speckleSizeValue">2 px</output></div>
+            <div class="field-label"><label for="speckleSize">Speckle cleanup</label><output id="speckleSizeValue">0 px</output></div>
             <input id="speckleSize" type="range" min="0" max="16" step="1" value="0">
             <div class="range-ends"><span>Keep texture</span><span>Remove noise</span></div>
           </div>
@@ -132,7 +148,7 @@
           </div>
 
           <div class="field-group" data-hybrid-control>
-            <div class="field-label"><label for="minVectorArea">Minimum vector region</label><output id="minVectorAreaValue">256 px²</output></div>
+            <div class="field-label"><label for="minVectorArea">Minimum vector region</label><output id="minVectorAreaValue">48 px²</output></div>
             <input id="minVectorArea" type="range" min="1" max="2048" step="1" value="48">
             <div class="range-ends"><span>Keep small shapes</span><span>Move tiny shapes to raster</span></div>
           </div>
@@ -169,6 +185,26 @@
             <div class="range-ends"><span>Lower detail</span><span>Preserve more pixels</span></div>
             <p class="field-hint">This caps the longest working-image side. Higher values retain more source detail but need more memory and processing time.</p>
           </div>
+
+          <details class="settings-guide">
+            <summary>What every setting does</summary>
+            <dl>
+              <div><dt>Thinking mode</dt><dd>Uses six palette-refinement iterations instead of four and aims for a higher colour-fidelity target. More detail can mean more processing time.</dd></div>
+              <div><dt>Artwork profile</dt><dd>Changes colour tolerance and minimum region size for Hybrid Vector. Photo keeps texture; Illustration, Poster and Logo favour cleaner larger regions.</dd></div>
+              <div><dt>GPU processing</dt><dd>Auto tries WebGPU, then WebGL2, then the CPU. Prefer options choose a backend first but still fall back to CPU if it cannot run.</dd></div>
+              <div><dt>Colour detail</dt><dd>Sets the maximum palette size. More colours preserve more shades but can create more SVG paths and take longer.</dd></div>
+              <div><dt>Curve smoothing</dt><dd>Controls contour simplification for Hybrid Vector. Lower values keep more corners; higher values make smoother, smaller paths.</dd></div>
+              <div><dt>Speckle cleanup</dt><dd>Removes tiny isolated vector regions. Higher values reduce noise but may remove small details.</dd></div>
+              <div><dt>Fidelity target</dt><dd>In Hybrid Vector, higher values protect more complex or textured areas in the raster layer instead of simplifying them.</dd></div>
+              <div><dt>Minimum vector region</dt><dd>Sets the smallest connected region that can become a vector shape. Lower values preserve tiny details.</dd></div>
+              <div><dt>Seam protection</dt><dd>Adds overlap around raster fallback regions to reduce hairline gaps between vector and raster layers.</dd></div>
+              <div><dt>Raster underlay</dt><dd>Full keeps the complete image below vector paths for seam protection. Masked embeds only the fallback area to reduce SVG size.</dd></div>
+              <div><dt>Curve fitting</dt><dd>Cubic Bézier creates smooth compact curves. Quadratic is a legacy alternative and may keep more points.</dd></div>
+              <div><dt>Gradient fills</dt><dd>Detects smooth colour areas and represents them with SVG gradients instead of many flat shapes.</dd></div>
+              <div><dt>Large-image tiles</dt><dd>Splits large images into overlapping regions to limit temporary working memory. Auto enables tiling above four megapixels.</dd></div>
+              <div><dt>Working resolution</dt><dd>Caps the longest image side before tracing. Higher values retain more detail and need more processing and memory.</dd></div>
+            </dl>
+          </details>
 
           <div class="note-card" id="photoNote" hidden>
             <span class="note-symbol">✦</span>
@@ -232,6 +268,23 @@
             </div>
             <div class="progress-track" aria-hidden="true"><span id="traceProgress"></span></div>
           </div>
+
+          <section class="terminal-panel panel" aria-labelledby="terminalTitle">
+            <div class="terminal-heading">
+              <div>
+                <div class="panel-kicker">LIVE PROCESS MONITOR</div>
+                <h2 id="terminalTitle">Conversion terminal</h2>
+              </div>
+              <div class="terminal-actions">
+                <span class="terminal-state" id="terminalState">IDLE</span>
+                <button type="button" class="terminal-button" id="copyTerminal" disabled>Copy log</button>
+                <button type="button" class="terminal-button" id="clearTerminal">Clear</button>
+              </div>
+            </div>
+            <p class="terminal-intro">Every major conversion stage, quality pass, GPU decision, fallback and validation result appears here as it happens.</p>
+            <div class="terminal-screen" id="terminalOutput" role="log" aria-label="Live conversion log" aria-live="off" aria-relevant="additions"></div>
+            <div class="terminal-footer"><span id="terminalCount">1 log line</span><span id="terminalElapsed">Waiting for a conversion</span></div>
+          </section>
 
           <div class="quality-note"><span class="quality-icon">✦</span><p><strong>Choose the output you need:</strong> Pure Vector Photo is the default for sharp scaling and contains only editable SVG paths and gradients. Hybrid Vector keeps fine photographic texture in a masked PNG layer, which can soften when zoomed. Pixel-Exact preserves the source pixel grid and may create very large SVG files.</p></div>
         </section>
